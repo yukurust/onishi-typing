@@ -4,13 +4,16 @@ import SwiftUI
 
 final class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if event.type == .keyDown, event.modifierFlags.contains(.command), model?.handle(event) == true
+    {
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
+  }
   weak var model: Model?
   override func sendEvent(_ event: NSEvent) {
     if event.type == .keyDown, let model {
-      if event.modifierFlags.contains(.command) && event.keyCode == 13 {
-        model.hide()
-        return
-      }
       if model.handle(event) { return }
     }
     super.sendEvent(event)
@@ -37,10 +40,20 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.isMovableByWindowBackground = true
     panel.backgroundColor = .clear
     panel.isOpaque = false
+    panel.hasShadow = true
     panel.isReleasedWhenClosed = false
     panel.delegate = self
     panel.contentView = NSHostingView(rootView: Root(m: model))
     model.hide = { [weak self] in self?.hide() }
+    model.quit = { [weak self] in self?.quit() }
+    model.move = { [weak self] code in
+      guard let self else { return }
+      var origin = self.panel.frame.origin
+      origin.x += code == 123 ? -32 : code == 124 ? 32 : 0
+      origin.y += code == 125 ? -32 : code == 126 ? 32 : 0
+      self.model.profile.origin = NSStringFromPoint(origin)
+      self.configure()
+    }
     model.configure = { [weak self] in self?.configure() }
     let icon =
       Bundle.main.url(forResource: "MenuTemplate", withExtension: "png").flatMap {
@@ -90,7 +103,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     frame.origin.x = max(bounds.minX, min(frame.minX, bounds.maxX - size.width))
     frame.origin.y = max(bounds.minY, min(frame.minY, bounds.maxY - size.height))
     panel.setFrame(frame, display: true)
-    guard lastShortcut != p.shortcut else { return }
+    guard shots == nil, lastShortcut != p.shortcut else { return }
     if let hot {
       UnregisterEventHotKey(hot)
       self.hot = nil
@@ -146,6 +159,66 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     show()
     return false
   }
+  // Exercise the same panel dispatch path as interactive use, in a throwaway suite.
+  func exerciseKeyboard() {
+    let m = model
+    func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
+      let e = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: m.clock,
+        windowNumber: panel.windowNumber, context: nil, characters: "",
+        charactersIgnoringModifiers: "",
+        isARepeat: false, keyCode: code)!
+      panel.sendEvent(e)
+    }
+    key(19, .command)
+    key(36)
+    for _ in 0..<2 {
+      key(15, .command)
+      for item in Course.all[0].items {
+        for c in item.answers[0] { key(Board.map.first { $0.value == c }!.key) }
+      }
+      precondition(m.run.passed)
+    }
+    key(19, .command)
+    key(124)
+    key(36)
+    precondition(m.run.index == 1)
+    key(2)
+    key(53)
+    precondition(m.run.paused != nil)
+    key(53)
+    precondition(m.run.paused == nil)
+    key(20, .command)
+    key(36)
+    precondition(m.run.index == -1)
+    key(53, .command)
+    precondition(m.page == .weak)
+    key(21, .command)
+    key(36)
+    key(2)
+    precondition(m.run.timed && m.run.start != nil)
+    key(15, .command)
+    precondition(m.run.timed && m.run.start == nil)
+    key(53, .command)
+    precondition(m.page == .minute)
+    key(23, .command)
+    key(125)
+    precondition(m.cursor == 1)
+    key(51)
+    precondition(m.confirming)
+    key(53)
+    precondition(!m.confirming)
+    key(22, .command)
+    key(48)
+    key(49)
+    precondition(m.profile.mapped)
+    key(124, [.command, .option])
+    precondition(m.profile.origin != nil)
+    key(13, .command)
+    precondition(!panel.isVisible)
+    print("keyboard smoke passed: lessons, pause, weak, minute, records, settings, move, hide")
+    key(12, .command)
+  }
   func smoke(_ path: String) {
     let m = model
     let steps: [(String, () -> Void)] = [
@@ -156,6 +229,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           self.configure()
         }
       ),
+      ("star", { m.run = m.profile.run(4) }),
       ("courses", { m.visit(.courses) }),
       ("settings", { m.visit(.settings) }),
       (
@@ -209,7 +283,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         step.1()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-          let v = self.panel.contentView!
+          let v: NSView
+          if step.0 == "star" || step.0 == "light" {
+            let preview = NSHostingView(rootView: DesktopPreview(m: m))
+            preview.appearance = self.panel.effectiveAppearance
+            preview.frame = NSRect(x: 0, y: 0, width: 980, height: 740)
+            v = preview
+          } else {
+            v = self.panel.contentView!
+          }
           v.layoutSubtreeIfNeeded()
           v.displayIfNeeded()
           let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
@@ -220,8 +302,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             print(
               "finalKey", self.panel.isKeyWindow, "saved", Model(m.defaults).profile.records.count,
               Model(m.defaults).profile.theme)
-            m.defaults.removePersistentDomain(forName: self.suite)
-            self.quit()
+            m.quit = {
+              m.defaults.removePersistentDomain(forName: self.suite)
+              print("keyboard quit")
+              self.quit()
+            }
+            self.exerciseKeyboard()
           }
         }
       }

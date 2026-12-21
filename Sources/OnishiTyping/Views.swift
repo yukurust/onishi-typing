@@ -7,17 +7,23 @@ struct Frost: NSViewRepresentable {
   func makeNSView(context: Context) -> NSVisualEffectView {
     let v = NSVisualEffectView()
     v.blendingMode = .behindWindow
-    v.material = .underWindowBackground
+    v.material = .sidebar
     v.state = .active
     return v
   }
   func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 extension View {
+  func ring(_ on: Bool) -> some View {
+    overlay(
+      RoundedRectangle(cornerRadius: 9).stroke(Color.accentColor, lineWidth: 2).padding(-3).opacity(
+        on ? 1 : 0
+      ).allowsHitTesting(false))
+  }
   func card(_ padding: CGFloat = 14) -> some View {
     self.padding(padding).background(
-      .primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14)
-    ).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.09)))
+      .white.opacity(0.105), in: RoundedRectangle(cornerRadius: 14)
+    ).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.15)))
   }
 }
 func visible(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "␣") }
@@ -28,14 +34,53 @@ struct DragHandle: NSViewRepresentable {
   func makeNSView(context: Context) -> Handle { Handle() }
   func updateNSView(_ view: Handle, context: Context) {}
 }
+// Offscreen captures cannot sample a window behind ours.
+struct DesktopPreview: View {
+  @ObservedObject var m: Model
+  static let wallpaper = CIImage(
+    contentsOf: URL(fileURLWithPath: "/System/Library/Desktop Pictures/Sonoma.heic"))
+  func background(_ blur: Double) -> some View {
+    let source =
+      Self.wallpaper
+      ?? CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 980, height: 740))
+    let scaled = source.transformed(
+      by: CGAffineTransform(scaleX: 1600 / source.extent.height, y: 1600 / source.extent.height))
+    let output = scaled.clampedToExtent().applyingGaussianBlur(sigma: blur)
+    let image = CIContext().createCGImage(output, from: scaled.extent)!
+    return Image(decorative: image, scale: 2).resizable().scaledToFill().frame(
+      width: 980, height: 740
+    ).clipped()
+  }
+  var body: some View {
+    return ZStack {
+      background(0)
+      Root(
+        m: m,
+        backdrop: AnyView(
+          background(54).overlay(
+            (m.profile.theme == 1 ? Color.white : Color.black).opacity(0.38)
+          ).frame(width: 740, height: 590).clipped())
+      ).shadow(radius: 22, y: 10)
+    }.environment(\.colorScheme, m.profile.theme == 1 ? .light : .dark)
+  }
+}
 struct Root: View {
   @ObservedObject var m: Model
+  var backdrop: AnyView? = nil
   @Environment(\.colorScheme) var scheme
-  @State var confirm = false
+  var hint: String {
+    switch m.page {
+    case .practice: return r.end == nil ? "Esc 停止・再開   ⌘R やり直し   ⌘Esc 終了" : "Tab 選択   ↵ 決定   Esc 戻る"
+    case .courses: return "矢印 / Tab 選択   ↵ 開始   Esc 戻る"
+    case .settings: return "↑↓ / Tab 選択   ←→ 変更   Esc 戻る"
+    case .records: return "↑↓ 記録を移動   ⌫ 消去   Esc 戻る"
+    default: return "↵ 開始   Esc 戻る"
+    }
+  }
   var r: Run { m.run }
   var p: Profile { m.profile }
   var body: some View {
-    VStack(spacing: 16) {
+    VStack(spacing: 10) {
       HStack(spacing: 5) {
         Image(systemName: "keyboard.fill").font(.title2).foregroundStyle(spectrum).padding(
           .trailing, 8
@@ -54,8 +99,12 @@ struct Root: View {
           Image(systemName: "xmark").frame(width: 26, height: 26).background(
             .primary.opacity(0.07), in: Circle())
         }.help("パネルを隠す")
-      }.buttonStyle(.plain)
-      Divider()
+      }.buttonStyle(.plain).padding(4).background(.white.opacity(0.09), in: Capsule())
+      HStack {
+        Text("⌘1〜6  画面切替    ⌥⌘矢印  移動    ⌘W  隠す    ⌘Q  終了")
+        Spacer()
+        Text(hint).bold()
+      }.font(.caption).foregroundStyle(.secondary)
       Group {
         switch m.page {
         case .practice: if r.end != nil { result } else { practice }
@@ -65,10 +114,27 @@ struct Root: View {
         case .weak, .minute: special
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }.padding(22).frame(width: 740, height: 590)
-      .background((scheme == .dark ? Color(white: 0.075) : Color(white: 0.985)).opacity(p.opacity))
-      .background(Frost()).clipShape(RoundedRectangle(cornerRadius: 24))
-      .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.primary.opacity(0.14)))
+    }.padding(18).frame(width: 740, height: 590)
+      .background(
+        (scheme == .dark ? Color(white: 0.075) : Color(white: 0.985)).opacity(
+          0.08 + (p.opacity - 0.35) * 0.62)
+      )
+      .background(backdrop ?? AnyView(Frost())).clipShape(RoundedRectangle(cornerRadius: 24))
+      .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.34)))
+      .overlay {
+        if m.confirming {
+          ZStack {
+            Color.black.opacity(0.3).clipShape(RoundedRectangle(cornerRadius: 24))
+            VStack(spacing: 20) {
+              Text("記録とコースの進捗をすべて消去しますか？").font(.headline)
+              HStack {
+                Button("キャンセル  Esc") { m.confirming = false }
+                Button("消去  ↵", role: .destructive) { m.erase() }.ring(true)
+              }
+            }.padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+          }
+        }
+      }
       .tint(scheme == .dark ? .white : .black)
       .scaleEffect(p.size).frame(width: 740 * p.size, height: 590 * p.size)
   }
@@ -111,7 +177,7 @@ struct Root: View {
             ).lineLimit(1).minimumScaleFactor(0.6)
           Text(
             p.guides
-              ? "\(r.next.isUppercase ? "⇧ + ":"")\(visible(r.next.uppercased()))    \(Board.finger(r.next))    ·    打ったらホームへ"
+              ? "\(r.next.isUppercase ? "⇧ + ":"")\(visible(r.next.uppercased()))    \(Board.finger(r.next))    ·    \(p.mapped ? "変更済み" : Board.guide(r.next,mapped:false))"
               : "ガイドなし"
           ).foregroundStyle(.secondary)
         } else {
@@ -161,11 +227,11 @@ struct Root: View {
         )
       }
       HStack {
-        Button("もう一度  ↵") { m.begin(r.index) }
-        if r.index >= 0 && r.index < 13 && p.open(r.index + 1) {
-          Button("次のコースへ") { m.begin(r.index + 1) }
+        Button("もう一度") { m.begin(r.index) }.ring(m.cursor == 0)
+        if m.canAdvance {
+          Button("次のコースへ") { m.begin(r.index + 1) }.ring(m.cursor == 1)
         }
-        Button("記録を見る") { m.visit(.records) }
+        Button("記録を見る") { m.visit(.records) }.ring(m.cursor == (m.canAdvance ? 2 : 1))
       }.controlSize(.large)
       Spacer()
     }
@@ -176,7 +242,7 @@ struct Root: View {
       HStack {
         Text("練習コース").font(.title2.bold())
         Spacer()
-        Text("各コースに2回合格すると次へ進めます").foregroundStyle(.secondary)
+        Text("直前のコースに2回合格すると選べます").foregroundStyle(.secondary)
       }
       LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
         ForEach(0..<14, id: \.self) { i in
@@ -195,7 +261,7 @@ struct Root: View {
               if p.open(i) { Text("\(p.clears(i)) 回") } else { Image(systemName: "lock") }
             }.frame(height: 37).card(9)
           }.buttonStyle(.plain).allowsHitTesting(p.open(i)).opacity(p.open(i) ? 1 : 0.64)
-            .accessibilityHidden(!p.open(i))
+            .ring(m.cursor == i)
         }
       }
     }
@@ -218,7 +284,7 @@ struct Root: View {
       } else {
         Text("自己ベスト   \(p.records.filter{$0.index == -2}.map(\.speed).max() ?? 0) 打 / 分").card()
       }
-      Button("練習を始める") { m.begin(weak ? -1 : -2) }.controlSize(.large)
+      Button("練習を始める") { m.begin(weak ? -1 : -2) }.controlSize(.large).ring(true)
       Spacer()
     }
   }
@@ -227,30 +293,26 @@ struct Root: View {
       HStack {
         Text("練習記録   \(p.records.count) 件").font(.title2.bold())
         Spacer()
-        Button("記録を消去") { confirm = true }.disabled(p.records.isEmpty)
+        Button("記録を消去") { m.confirming = true }.disabled(p.records.isEmpty)
       }
       if p.records.isEmpty { ContentUnavailableView("まだ記録がありません", systemImage: "chart.bar") }
-      ScrollView {
-        LazyVStack {
-          ForEach(p.records) { a in
-            HStack {
-              VStack(alignment: .leading) {
-                Text(a.name).bold()
-                Text(a.date.formatted()).font(.caption).foregroundStyle(.secondary)
-              }
-              Spacer()
-              Text(
-                "\(a.speed) 打/分    \(a.accuracy,specifier:"%.1f")%    ミス \(a.misses) 回    \(a.seconds,specifier:"%.1f") 秒    \(a.index<0 ? "終了":a.passed ? "合格":"再挑戦")"
-              ).monospacedDigit()
-            }.card()
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack {
+            ForEach(Array(p.records.enumerated()), id: \.element.id) { i, a in
+              HStack {
+                VStack(alignment: .leading) {
+                  Text(a.name).bold()
+                  Text(a.date.formatted()).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(
+                  "\(a.speed) 打/分    \(a.accuracy,specifier:"%.1f")%    ミス \(a.misses) 回    \(a.seconds,specifier:"%.1f") 秒    \(a.index<0 ? "終了":a.passed ? "合格":"再挑戦")"
+                ).monospacedDigit()
+              }.card().ring(i == m.cursor).padding(4).id(i)
+            }
           }
-        }
-      }
-    }.alert("記録とコースの進捗をすべて消去しますか？", isPresented: $confirm) {
-      Button("キャンセル", role: .cancel) {}
-      Button("消去", role: .destructive) {
-        m.profile.records = []
-        m.begin(0)
+        }.onChange(of: m.cursor) { proxy.scrollTo(m.cursor) }
       }
     }
   }
@@ -260,31 +322,31 @@ struct Root: View {
       VStack(alignment: .leading, spacing: 12) {
         Picker("呼び出しキー", selection: $m.profile.shortcut) {
           ForEach(shortcuts.indices, id: \.self) { Text(shortcuts[$0]).tag($0) }
-        }.onChange(of: p.shortcut) { m.configure() }
+        }.onChange(of: p.shortcut) { m.configure() }.ring(m.cursor == 0)
         if !m.error.isEmpty { Text(m.error).foregroundStyle(.red) }
         Picker("入力方式", selection: $m.profile.mapped) {
           Text("物理位置（標準）").tag(false)
           Text("大西配列に変更済み").tag(true)
-        }.pickerStyle(.segmented)
+        }.pickerStyle(.segmented).ring(m.cursor == 1)
         Text(p.mapped ? "キーボード側で大西配列のキーコードを送る場合に選びます。" : "QWERTY の D を押すと、大西配列の A として判定します。")
           .foregroundStyle(.secondary)
-        Toggle("次のキーと担当指を表示", isOn: $m.profile.guides)
-        Toggle("ミスしたときに音を鳴らす", isOn: $m.profile.sound)
+        Toggle("次のキーと担当指を表示", isOn: $m.profile.guides).ring(m.cursor == 2)
+        Toggle("ミスしたときに音を鳴らす", isOn: $m.profile.sound).ring(m.cursor == 3)
       }.card()
       VStack(spacing: 14) {
         Picker("外観", selection: $m.profile.theme) {
           Text("自動").tag(0)
           Text("ライト").tag(1)
           Text("ダーク").tag(2)
-        }.pickerStyle(.segmented).onChange(of: p.theme) { m.configure() }
-        Slider(value: $m.profile.opacity, in: 0.35...0.98) { Text("背景の濃さ") }
+        }.pickerStyle(.segmented).onChange(of: p.theme) { m.configure() }.ring(m.cursor == 4)
+        Slider(value: $m.profile.opacity, in: 0.35...0.98) { Text("背景の濃さ") }.ring(m.cursor == 5)
         Slider(value: $m.profile.size, in: 0.8...1.25, step: 0.05) { Text("表示サイズ") }.onChange(
           of: p.size
-        ) { m.configure() }
+        ) { m.configure() }.ring(m.cursor == 6)
         Button("画面中央に戻す") {
           m.profile.origin = nil
           m.configure()
-        }
+        }.ring(m.cursor == 7)
       }.card()
     }.toggleStyle(.switch)
   }
@@ -316,7 +378,7 @@ struct Keyboard: View {
       .background {
         if on { RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.68, green: 0.93, blue: 0.9)) }
       }
-      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.09)))
+      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.15)))
       .overlay(alignment: .bottom) {
         if ["O", "T"].contains(label) {
           Capsule().fill(.secondary).frame(width: 14, height: 2).padding(.bottom, 3)

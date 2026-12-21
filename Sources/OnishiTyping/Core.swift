@@ -7,15 +7,21 @@ enum Board {
     [0, 1, 2, 3, 5, 4, 38, 40, 37, 41], [6, 7, 8, 9, 11, 45, 46, 43, 47, 44], [49, 51, 36],
   ]
   static let map = Dictionary(uniqueKeysWithValues: zip(codes.flatMap { $0 }, rows.joined()))
+  static let standard = Dictionary(
+    uniqueKeysWithValues: zip(
+      codes.flatMap { $0 } + [27], "1234567890qwertyuiopasdfghjkl;zxcvbnm,./ ⌫↵-"))
   static func key(_ code: UInt16, shift: Bool = false, mapped: Bool = false) -> Character? {
-    guard let c = map[code] else { return nil }
-    let letter =
-      mapped
-      ? Dictionary(
-        uniqueKeysWithValues: zip(
-          codes.flatMap { $0 }, "1234567890qwertyuiopasdfghjkl;zxcvbnm,./ ⌫↵"))[code]! : c
-    return Character(shift ? letter.uppercased() : String(letter))
+    guard let c = (mapped ? standard : map)[code] else { return nil }
+    return shift ? Character(c.uppercased()) : c
   }
+  static func guide(_ key: Character, mapped: Bool) -> String {
+    let c = Character(key.lowercased())
+    guard !mapped, let code = map.first(where: { $0.value == c })?.key,
+      let physical = standard[code]
+    else { return "" }
+    return "QWERTY の " + visibleKey(physical)
+  }
+  static func visibleKey(_ c: Character) -> String { c == " " ? "空白" : c.uppercased() }
   static func finger(_ key: Character) -> String {
     let k = Character(key.lowercased())
     if k == " " { return "親指" }
