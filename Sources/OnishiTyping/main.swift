@@ -267,6 +267,16 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
       ),
       ("star", { m.run = m.profile.run(4) }),
+      ("star-columns", { m.guideLayout = .columnStaggered }),
+      ("star-sim-columns", { m.profile.simulateOnishi = true }),
+      ("star-sim-standard", { m.guideLayout = .standard }),
+      ("star-guides-off", { m.profile.guides = false }),
+      ("star-guides-off-columns", { m.guideLayout = .columnStaggered }),
+      ("star-restored", {
+        m.profile.simulateOnishi = false
+        m.profile.guides = true
+        m.guideLayout = .standard
+      }),
       ("courses", { m.visit(.courses) }),
       ("settings", { m.visit(.settings) }),
       (
@@ -285,16 +295,21 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           self.panel.setContentSize(NSSize(width: 920, height: 620))
           m.profile.theme = 1
           self.configure()
+          m.guideLayout = .standard
           m.begin(0)
           m.update("a")
         }
       ),
+      ("light-columns", { m.guideLayout = .columnStaggered }),
+      ("compact-columns", { self.panel.setContentSize(NSSize(width: 680, height: 400)) }),
+      ("compact-standard", { m.guideLayout = .standard }),
       (
         "result",
         {
           m.profile.theme = 2
           self.configure()
           m.begin(0)
+          self.panel.setContentSize(NSSize(width: 920, height: 620))
           m.update("e")
           m.run.start = m.clock - 22
           for _ in 0..<100 where m.run.end == nil { m.update(m.run.next) }
@@ -334,7 +349,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         step.1()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
           let v: NSView
-          if step.0 == "star" || step.0 == "light" {
+          if step.0.hasPrefix("star") || ["light", "light-columns"].contains(step.0) {
             let preview = NSHostingView(rootView: DesktopPreview(m: m))
             preview.appearance = self.panel.effectiveAppearance
             preview.frame = NSRect(x: 0, y: 0, width: 980, height: 740)

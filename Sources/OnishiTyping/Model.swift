@@ -26,6 +26,9 @@ class Model: ObservableObject {
   @Published var profile: Profile {
     didSet { defaults.set(try? JSONEncoder().encode(profile), forKey: "profile") }
   }
+  @Published var guideLayout: GuideLayout {
+    didSet { defaults.set(guideLayout.rawValue, forKey: GuideLayout.defaultsKey) }
+  }
   @Published var run: Run
   @Published var page = Page.practice
   @Published var error = ""
@@ -38,12 +41,13 @@ class Model: ObservableObject {
     let data =
       defaults.data(forKey: "profile").flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
       ?? Profile()
+    guideLayout = GuideLayout(rawValue: defaults.string(forKey: GuideLayout.defaultsKey) ?? "") ?? .standard
     profile = data
     run = data.run(data.lesson)
   }
   static let settingNames = [
     "呼び出しキー", "大西配列をシミュレート", "次のキーと担当指を表示", "ミスしたときに音を鳴らす",
-    "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す",
+    "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す", GuideLayout.settingName,
   ]
   @Published var searchRequest = 0
   @Published var query = "" {
@@ -55,6 +59,7 @@ class Model: ObservableObject {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     return Self.settingNames.indices.filter {
       term.isEmpty || Self.settingNames[$0].localizedStandardContains(term)
+        || ($0 == GuideLayout.settingIndex && GuideLayout.searchTerms.localizedStandardContains(term))
     }
   }
   @Published var cursor = 0
@@ -102,6 +107,7 @@ class Model: ObservableObject {
     case 4: profile.theme = (profile.theme + delta + 3) % 3
     case 5: profile.opacity = min(0.98, max(0.35, profile.opacity + Double(delta) * 0.05))
     case 6: profile.size = min(1.25, max(0.8, profile.size + Double(delta) * 0.05))
+    case GuideLayout.settingIndex: guideLayout = guideLayout == .standard ? .columnStaggered : .standard
     default:
       profile.origin = nil
       configure()
