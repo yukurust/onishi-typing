@@ -1,0 +1,110 @@
+import AppKit
+import XCTest
+
+@testable import OnishiTyping
+
+final class InputTests: XCTestCase {
+  let id = UUID().uuidString
+  lazy var m = Model(UserDefaults(suiteName: id)!)
+  override func tearDown() { m.defaults.removePersistentDomain(forName: id) }
+  func press(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
+    XCTAssertTrue(
+      m.handle(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+          context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false,
+          keyCode: code)!))
+  }
+  func testStar() {
+    for (mapped, codes) in [
+      (false, [41, 3, 37, 1]), (false, [41, 3, 37, 41, 1]), (true, [4, 31, 1, 34]),
+      (true, [4, 31, 1, 4, 34]), (false, [4, 3, 37, 1]),
+    ] {
+      m.profile.mapped = mapped
+      m.run = m.profile.run(4)
+      for code in codes { press(UInt16(code)) }
+      XCTAssertEqual(m.run.number, 1, "\(codes)")
+      XCTAssertEqual(m.run.misses, 0, "\(codes)")
+    }
+  }
+  func testEveryPositionAndSpelling() {
+    let codes: [UInt16] = [
+      18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 0, 1, 2, 3, 5,
+      4, 38, 40, 37, 41, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 49, 51, 36, 27,
+    ]
+    for mapped in [false, true] {
+      m.profile.mapped = mapped
+      let chars =
+        mapped
+        ? "1234567890qwertyuiopasdfghjkl;zxcvbnm,./ ⌫↵-"
+        : "1234567890qlu,.fwrypeiao-ktnshzxcv;gdmjb ⌫↵"
+      let keys = Dictionary(uniqueKeysWithValues: zip(chars, codes))
+      for (char, code) in keys {
+        XCTAssertEqual(Board.key(code, mapped: mapped), char)
+        XCTAssertEqual(Board.key(code, shift: true, mapped: mapped), Character(char.uppercased()))
+      }
+      for item in Course.all.flatMap(\.items) {
+        for answer in item.answers {
+          m.run = Run(index: 0, items: [item, item])
+          for c in answer { press(keys[Character(c.lowercased())]!, c.isUppercase ? .shift : []) }
+          XCTAssertEqual(m.run.number, 1, answer)
+          XCTAssertEqual(m.run.misses, 0, answer)
+        }
+      }
+    }
+  }
+  func testNavigation() {
+    press(19, .command)
+    press(125)
+    XCTAssertEqual(m.cursor, 2)
+    press(36)
+    XCTAssertEqual(m.page, .courses)
+    press(126)
+    press(36)
+    XCTAssertEqual(m.page, .practice)
+    press(2)
+    press(53)
+    press(1)
+    XCTAssertEqual(m.run.prefix, "a")
+    press(53)
+    press(1)
+    XCTAssertEqual(m.run.number, 1)
+    for _ in 0..<2 {
+      press(15, .command)
+      while m.run.end == nil { m.update(m.run.next) }
+    }
+    press(48)
+    press(36)
+    XCTAssertEqual(m.run.index, 1)
+    press(20, .command)
+    press(49)
+    XCTAssertEqual(m.run.index, -1)
+    press(21, .command)
+    press(36)
+    XCTAssertTrue(m.run.timed)
+    press(23, .command)
+    press(125)
+    XCTAssertEqual(m.cursor, 1)
+    press(51)
+    press(53)
+    XCTAssertEqual(m.profile.records.count, 2)
+    press(51)
+    press(36)
+    XCTAssertTrue(m.profile.records.isEmpty)
+    XCTAssertEqual(m.profile.lesson, 0)
+    press(48, [.control, .shift])
+    XCTAssertEqual(m.page, .settings)
+    for _ in 0..<8 {
+      press(124)
+      press(48)
+    }
+    XCTAssertEqual(m.profile.shortcut, 1)
+    XCTAssertTrue(m.profile.mapped && m.profile.sound && !m.profile.guides)
+    XCTAssertEqual(m.profile.theme, 1)
+    XCTAssertEqual(m.profile.opacity, 0.89, accuracy: 0.001)
+    XCTAssertEqual(m.profile.size, 1.05, accuracy: 0.001)
+    XCTAssertEqual(m.cursor, 0)
+    press(53)
+    XCTAssertEqual(m.page, .practice)
+  }
+}

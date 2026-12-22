@@ -1,0 +1,208 @@
+import Carbon
+import SwiftUI
+
+let shortcuts = ["⌃⌥⌘T", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "⌃⌥⌘O", "⌃⌥⌘Space"]
+let hotCodes: [UInt32] = [17, 105, 107, 113, 106, 64, 79, 80, 31, 49]
+enum Page: String, CaseIterable {
+  case practice = "練習"
+  case courses = "コース"
+  case weak = "苦手キー"
+  case minute = "1分測定"
+  case records = "記録"
+  case settings = "設定"
+  var symbol: String {
+    switch self {
+    case .practice: return "keyboard"
+    case .courses: return "square.grid.2x2"
+    case .weak: return "target"
+    case .minute: return "timer"
+    case .records: return "chart.bar"
+    case .settings: return "gearshape"
+    }
+  }
+}
+class Model: ObservableObject {
+  let defaults: UserDefaults
+  @Published var profile: Profile {
+    didSet { defaults.set(try? JSONEncoder().encode(profile), forKey: "profile") }
+  }
+  @Published var run: Run
+  @Published var page = Page.practice
+  @Published var error = ""
+  @Published var now = ProcessInfo.processInfo.systemUptime
+  var configure: () -> Void = {}
+  var hide: () -> Void = {}
+  var clock: Double { ProcessInfo.processInfo.systemUptime }
+  init(_ defaults: UserDefaults) {
+    self.defaults = defaults
+    let data =
+      defaults.data(forKey: "profile").flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
+      ?? Profile()
+    profile = data
+    run = data.run(data.lesson)
+  }
+  @Published var cursor = 0
+  @Published var confirming = false
+  var move: (UInt16) -> Void = { _ in }
+  var quit: () -> Void = {}
+  var canAdvance: Bool {
+    run.index >= 0 && run.index + 1 < Course.all.count && profile.open(run.index + 1)
+  }
+  func begin(_ i: Int) {
+    guard i < 0 || profile.open(i) else { return }
+    if i >= 0 { profile.lesson = i }
+    run = profile.run(i)
+    cursor = 0
+    page = .practice
+  }
+  func visit(_ p: Page) {
+    if run.start != nil && run.paused == nil && run.end == nil && p != .practice {
+      run.pause(clock)
+    }
+    confirming = false
+    cursor = p == .courses ? profile.lesson : 0
+    page = p
+  }
+  func update(_ key: Character? = nil) {
+    guard page == .practice, run.end == nil, run.paused == nil else { return }
+    now = clock
+    let old = run.misses
+    if let key { run.type(key, now) } else if run.start != nil { run.tick(now) }
+    if run.misses > old && profile.sound { NSSound.beep() }
+    if run.end != nil { profile.records.insert(Record(run), at: 0) }
+  }
+  func erase() {
+    confirming = false
+    profile.records = []
+    begin(0)
+  }
+  func adjust(_ delta: Int) {
+    switch cursor {
+    case 0: profile.shortcut = (profile.shortcut + delta + shortcuts.count) % shortcuts.count
+    case 1: profile.mapped.toggle()
+    case 2: profile.guides.toggle()
+    case 3: profile.sound.toggle()
+    case 4: profile.theme = (profile.theme + delta + 3) % 3
+    case 5: profile.opacity = min(0.98, max(0.35, profile.opacity + Double(delta) * 0.05))
+    case 6: profile.size = min(1.25, max(0.8, profile.size + Double(delta) * 0.05))
+    default:
+      profile.origin = nil
+      configure()
+    }
+  }
+  func handle(_ e: NSEvent) -> Bool {
+    let code = e.keyCode
+    let mods = e.modifierFlags.intersection([.command, .control, .option])
+    let shift = e.modifierFlags.contains(.shift)
+    let arrow = (123...126).contains(code)
+    let enter = code == 36 || code == 76
+    if e.isARepeat && !arrow { return true }
+    if mods == .command && code == 12 {
+      quit()
+      return true
+    }
+    if mods == .command && code == 13 {
+      confirming = false
+      hide()
+      return true
+    }
+    if confirming {
+      if mods.isEmpty {
+        if code == 53 { confirming = false }
+        if enter { erase() }
+      }
+      return true
+    }
+    if mods == [.command, .option] && arrow {
+      move(code)
+      return true
+    }
+    if mods == .command {
+      if let i = Board.codes[0].prefix(6).firstIndex(of: code) {
+        visit(Page.allCases[i])
+        return true
+      }
+      if code == 53 && page == .practice {
+        let destination: Page = run.index == -2 ? .minute : run.index == -1 ? .weak : .courses
+        begin(profile.lesson)
+        visit(destination)
+        return true
+      }
+      if code == 15 {
+        begin(run.index)
+        return true
+      }
+      if code == 43 {
+        visit(.settings)
+        return true
+      }
+    }
+    if mods == .control && code == 48 {
+      let pages = Page.allCases
+      visit(pages[(pages.firstIndex(of: page)! + pages.count + (shift ? -1 : 1)) % pages.count])
+      return true
+    }
+    guard mods.isEmpty else { return false }
+    if code == 53 {
+      if page != .practice {
+        visit(.practice)
+      } else if run.end == nil {
+        run.pause(clock)
+      } else {
+        visit(run.index == -2 ? .minute : run.index == -1 ? .weak : .courses)
+      }
+      return true
+    }
+    if page == .practice && run.end == nil {
+      guard var c = Board.key(code, shift: shift, mapped: profile.mapped) else { return true }
+      // H normally produces K. Keep that mapping unless an H spelling is pending.
+      if !profile.mapped && code == 4 {
+        let h: Character = shift ? "H" : "h"
+        if run.item.answers.contains(where: { $0.hasPrefix(run.prefix + String(h)) }),
+          !run.item.answers.contains(where: { $0.hasPrefix(run.prefix + String(c)) })
+        {
+          c = h
+        }
+      }
+      update(c)
+      return true
+    }
+    let activate = enter || code == 49
+    let delta = code == 123 || code == 126 || (code == 48 && shift) ? -1 : 1
+    let horizontal = code == 123 || code == 124
+    let count: Int
+    switch page {
+    case .practice:
+      count = canAdvance ? 3 : 2
+      if activate {
+        if cursor == 0 {
+          begin(run.index)
+        } else if cursor == count - 1 {
+          visit(.records)
+        } else {
+          begin(run.index + 1)
+        }
+      }
+    case .courses:
+      count = Course.all.count
+      if activate { begin(cursor) }
+    case .minute, .weak:
+      if activate { begin(page == .weak ? -1 : -2) }
+      return true
+    case .records:
+      count = profile.records.count
+      if count > 0 && code == 51 { confirming = true }
+    case .settings:
+      count = 8
+      if horizontal || activate {
+        adjust(delta)
+        return true
+      }
+    }
+    if count > 0 && (arrow || code == 48) {
+      let step = page == .courses && arrow && !horizontal ? 2 : 1
+      cursor = (cursor + count + step * delta) % count
+    }
+    return true
+  }
+}
