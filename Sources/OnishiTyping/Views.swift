@@ -224,7 +224,7 @@ struct Root: View {
       }.frame(maxWidth: .infinity).frame(height: 96).card(10)
       GeometryReader { geometry in
         let scale = min(1, geometry.size.width / 690)
-        Keyboard(next: p.guides && r.paused == nil ? r.next : nil)
+        Keyboard(layout: m.guideLayout, next: p.guides && r.paused == nil ? r.next : nil)
           .frame(width: 690).scaleEffect(scale, anchor: .top)
           .frame(width: geometry.size.width)
       }.frame(height: 185)
@@ -376,7 +376,7 @@ struct Root: View {
         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
 
       ForEach(0..<2) { section in
-        let rows = m.matchingSettings.filter { $0 / 4 == section }
+        let rows = m.matchingSettings.filter { ($0 < 4 ? 0 : 1) == section }
         if !rows.isEmpty {
           VStack(alignment: .leading, spacing: 8) {
             Text(section == 0 ? "入力" : "表示").font(.headline)
@@ -434,6 +434,8 @@ struct Root: View {
         Text("ライト").tag(1)
         Text("ダーク").tag(2)
       }.pickerStyle(.segmented).frame(maxWidth: 220).onChange(of: p.theme) { m.configure() }
+    case GuideLayout.settingIndex:
+      GuideLayoutPicker(selection: $m.guideLayout)
     case 5: Slider(value: $m.profile.opacity, in: 0.35...0.98).frame(maxWidth: 210)
     case 6:
       Slider(value: $m.profile.size, in: 0.8...1.25, step: 0.05)
@@ -448,42 +450,6 @@ struct Root: View {
     }
   }
 }
-struct Keyboard: View {
-  let next: Character?
-  var body: some View {
-    VStack(spacing: 5) {
-      ForEach(0..<4, id: \.self) { i in
-        HStack(spacing: 5) {
-          ForEach(Array(Board.rows[i]), id: \.self) { c in
-            cap(c.uppercased(), next?.lowercased() == String(c), i == 2)
-          }
-        }.offset(x: [-22, -14, 0, 21][i])
-      }
-      HStack(spacing: 5) {
-        cap("⇧ Shift", next?.isUppercase == true && Board.finger(next!).hasPrefix("右"), false, 90)
-        cap("空白", next == " ", false, 200)
-        cap("⌫", next == "⌫")
-        cap("Enter", next == "↵", false, 80)
-        cap("⇧ Shift", next?.isUppercase == true && Board.finger(next!).hasPrefix("左"), false, 90)
-      }
-    }
-  }
-  func cap(_ label: String, _ on: Bool, _ home: Bool = false, _ width: CGFloat = 52) -> some View {
-    Text(label).font(.system(size: label.count > 1 ? 12 : 16, weight: .semibold, design: .rounded))
-      .foregroundStyle(on ? Color.black : Color.primary).frame(width: width, height: 33)
-      .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(home ? 0.14 : 0.06)))
-      .background {
-        if on { RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.68, green: 0.93, blue: 0.9)) }
-      }
-      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.11)))
-      .overlay(alignment: .bottom) {
-        if ["O", "T"].contains(label) {
-          Capsule().fill(.secondary).frame(width: 14, height: 2).padding(.bottom, 3)
-        }
-      }
-  }
-}
-
 // Scope the scroller preference to the panel containing this document.
 private struct OverlayScroller: NSViewRepresentable {
   final class Marker: NSView {

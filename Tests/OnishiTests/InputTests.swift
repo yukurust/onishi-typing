@@ -113,7 +113,7 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(m.profile.lesson, 0)
     press(48, [.control, .shift])
     XCTAssertEqual(m.page, .settings)
-    for _ in 0..<8 {
+    for _ in m.matchingSettings {
       press(124)
       press(48)
     }
