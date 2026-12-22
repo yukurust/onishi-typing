@@ -215,7 +215,7 @@ struct Root: View {
             ).lineLimit(1).minimumScaleFactor(0.6)
           Text(
             p.guides
-              ? "\(r.next.isUppercase ? "⇧ + ":"")\(visible(r.next.uppercased()))    \(Board.finger(r.next))    ·    \(p.mapped ? "変更済み" : Board.guide(r.next,mapped:false))"
+              ? "\(r.next.isUppercase ? "⇧ + ":"")\(visible(r.next.uppercased()))    \(Board.finger(r.next))    ·    \(Board.guide(r.next, simulate: p.simulateOnishi))"
               : "ガイドなし"
           ).foregroundStyle(.secondary)
         } else {
@@ -392,8 +392,9 @@ struct Root: View {
                   if i == 0 && !m.error.isEmpty { Text(m.error).foregroundStyle(.red) }
                   if i == 1 {
                     Text(
-                      p.mapped
-                        ? "キーボード側で大西配列のキーコードを送る場合に選びます。" : "QWERTY の D を押すと、大西配列の A として判定します。"
+                      p.simulateOnishi
+                        ? "オン：QWERTY のキー位置を大西配列に変換します。D を押すと A になります。"
+                        : "オフ：キーボードが大西配列に変更済みの場合、届いたキーをそのまま使います。"
                     )
                     .font(.callout).foregroundStyle(.secondary)
                   }
@@ -421,11 +422,7 @@ struct Root: View {
       Picker("呼び出しキー", selection: $m.profile.shortcut) {
         ForEach(shortcuts.indices, id: \.self) { Text(shortcuts[$0]).tag($0) }
       }.fixedSize().onChange(of: p.shortcut) { m.configure() }
-    case 1:
-      Picker("入力方式", selection: $m.profile.mapped) {
-        Text("物理位置（標準）").tag(false)
-        Text("大西配列に変更済み").tag(true)
-      }.pickerStyle(.segmented).frame(maxWidth: 242)
+    case 1: Toggle(Model.settingNames[i], isOn: $m.profile.simulateOnishi)
     case 2: Toggle(Model.settingNames[i], isOn: $m.profile.guides)
     case 3: Toggle(Model.settingNames[i], isOn: $m.profile.sound)
     case 4:

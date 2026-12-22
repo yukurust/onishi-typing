@@ -16,32 +16,85 @@ final class InputTests: XCTestCase {
           keyCode: code)!))
   }
   func testStar() {
-    for (mapped, codes) in [
-      (false, [41, 3, 37, 1]), (false, [41, 3, 37, 41, 1]), (true, [4, 31, 1, 34]),
-      (true, [4, 31, 1, 4, 34]), (false, [4, 3, 37, 1]),
+    for (simulate, codes) in [
+      (true, [41, 3, 37, 1]), (true, [41, 3, 37, 41, 1]), (false, [4, 31, 1, 34]),
+      (false, [4, 31, 1, 4, 34]),
     ] {
-      m.profile.mapped = mapped
+      m.profile.simulateOnishi = simulate
       m.run = m.profile.run(4)
       for code in codes { press(UInt16(code)) }
       XCTAssertEqual(m.run.number, 1, "\(codes)")
       XCTAssertEqual(m.run.misses, 0, "\(codes)")
     }
   }
+  func testWrongKeyForHInBothModes() {
+    for simulate in [false, true] {
+      m.profile.simulateOnishi = simulate
+      m.run = m.profile.run(4)
+      press(simulate ? 4 : 41)
+      XCTAssertEqual(m.run.misses, 1)
+      XCTAssertEqual(m.run.prefix, "")
+      press(simulate ? 41 : 4)
+      XCTAssertEqual(m.run.prefix, "h")
+    }
+  }
+
+  func testSimulationSwitchDuringPractice() {
+    XCTAssertFalse(m.profile.simulateOnishi)
+    m.run = m.profile.run(4)
+    press(4)
+    press(22, .command)
+    press(48)
+    press(49)
+    XCTAssertTrue(Model(m.defaults).profile.simulateOnishi)
+    XCTAssertEqual(Board.guide(m.run.next, simulate: m.profile.simulateOnishi), "QWERTY の F")
+    press(53)
+    press(53)
+    press(3)
+    XCTAssertEqual(m.run.prefix, "ho")
+    press(22, .command)
+    press(48)
+    press(36)
+    XCTAssertFalse(Model(m.defaults).profile.simulateOnishi)
+    XCTAssertEqual(Board.guide(m.run.next, simulate: m.profile.simulateOnishi), "変更済み")
+    press(53)
+    press(53)
+    press(1)
+    press(34)
+    XCTAssertEqual(m.run.number, 1)
+    XCTAssertEqual(m.run.misses, 0)
+  }
+
+  func testExistingInputSetting() throws {
+    for mapped: Bool? in [nil, true, false] {
+      var saved: [String: Any] = [
+        "lesson": 4, "sound": true, "guides": false, "opacity": 0.9,
+        "size": 1, "theme": 2, "shortcut": 1, "records": [],
+      ]
+      saved["mapped"] = mapped
+      m.defaults.set(try JSONSerialization.data(withJSONObject: saved), forKey: "profile")
+      let restored = Model(m.defaults)
+      XCTAssertEqual(restored.profile.simulateOnishi, mapped == false)
+      XCTAssertEqual(restored.profile.lesson, 4)
+      XCTAssertTrue(restored.profile.sound)
+    }
+  }
+
   func testEveryPositionAndSpelling() {
     let codes: [UInt16] = [
       18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 0, 1, 2, 3, 5,
       4, 38, 40, 37, 41, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 49, 51, 36, 27,
     ]
-    for mapped in [false, true] {
-      m.profile.mapped = mapped
+    for simulate in [false, true] {
+      m.profile.simulateOnishi = simulate
       let chars =
-        mapped
+        !simulate
         ? "1234567890qwertyuiopasdfghjkl;zxcvbnm,./ ⌫↵-"
         : "1234567890qlu,.fwrypeiao-ktnshzxcv;gdmjb ⌫↵"
       let keys = Dictionary(uniqueKeysWithValues: zip(chars, codes))
       for (char, code) in keys {
-        XCTAssertEqual(Board.key(code, mapped: mapped), char)
-        XCTAssertEqual(Board.key(code, shift: true, mapped: mapped), Character(char.uppercased()))
+        XCTAssertEqual(Board.key(code, simulate: simulate), char)
+        XCTAssertEqual(Board.key(code, shift: true, simulate: simulate), Character(char.uppercased()))
       }
       for item in Course.all.flatMap(\.items) {
         for answer in item.answers {
@@ -81,12 +134,12 @@ final class InputTests: XCTestCase {
     press(126)
     press(36)
     XCTAssertEqual(m.page, .practice)
-    press(2)
+    press(0)
     press(53)
-    press(1)
+    press(34)
     XCTAssertEqual(m.run.prefix, "a")
     press(53)
-    press(1)
+    press(34)
     XCTAssertEqual(m.run.number, 1)
     for _ in 0..<2 {
       press(15, .command)
@@ -118,7 +171,7 @@ final class InputTests: XCTestCase {
       press(48)
     }
     XCTAssertEqual(m.profile.shortcut, 1)
-    XCTAssertTrue(m.profile.mapped && m.profile.sound && !m.profile.guides)
+    XCTAssertTrue(m.profile.simulateOnishi && m.profile.sound && !m.profile.guides)
     XCTAssertEqual(m.profile.theme, 1)
     XCTAssertEqual(m.profile.opacity, 0.89, accuracy: 0.001)
     XCTAssertEqual(m.profile.size, 1.05, accuracy: 0.001)
