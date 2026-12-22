@@ -1,16 +1,6 @@
 import SwiftUI
 
 private let practiceAccent = Color(red: 0.42, green: 0.70, blue: 0.68)
-struct Frost: NSViewRepresentable {
-  func makeNSView(context: Context) -> NSVisualEffectView {
-    let v = NSVisualEffectView()
-    v.blendingMode = .behindWindow
-    v.material = .sidebar
-    v.state = .active
-    return v
-  }
-  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
-}
 extension View {
   func ring(_ on: Bool) -> some View {
     overlay(
@@ -67,6 +57,7 @@ struct Root: View {
   @ObservedObject var m: Model
   var backdrop: AnyView? = nil
   @Environment(\.colorScheme) var scheme
+  @Environment(\.accessibilityReduceTransparency) var reduceTransparency
   var hint: String {
     switch m.page {
     case .practice: return r.end == nil ? "Esc 停止・再開   ⌘R やり直し   ⌘Esc 終了" : "Tab 選択   ↵ 決定   Esc 戻る"
@@ -125,9 +116,9 @@ struct Root: View {
       .frame(width: geometry.size.width / p.size, height: geometry.size.height / p.size)
       .scaleEffect(p.size, anchor: .topLeading)
     }
-    .background((scheme == .dark ? Color.black : Color.white).opacity(p.opacity * 0.5))
+    .background((scheme == .dark ? Color.black : Color.white).opacity(reduceTransparency ? 1 : p.opacity * 0.12))
     .tint(scheme == .dark ? Color(white: 0.66) : Color(white: 0.38))
-    .background(backdrop ?? AnyView(Frost()))
+    .background(backdrop)
     .clipShape(RoundedRectangle(cornerRadius: 20))
     .overlay(
       RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(
@@ -165,7 +156,7 @@ struct Root: View {
         }
         .buttonStyle(.plain)
         .background(
-          .primary.opacity(page == m.page ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 7)
+          .primary.opacity(page == m.page ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 7)
         )
         .accessibilityAddTraits(page == m.page ? .isSelected : [])
       }
@@ -270,11 +261,10 @@ struct Root: View {
         )
       }
       HStack {
-        Button("もう一度") { m.begin(r.index) }.ring(m.cursor == 0)
+        Button("もう一度  (R)") { m.begin(r.index) }.ring(m.cursor == 0)
         if m.canAdvance {
-          Button("次のコースへ") { m.begin(r.index + 1) }.ring(m.cursor == 1)
+          Button("続ける  (N)") { m.begin(r.index + 1) }.ring(m.cursor == 1)
         }
-        Button("記録を見る") { m.visit(.records) }.ring(m.cursor == (m.canAdvance ? 2 : 1))
       }.controlSize(.large)
       Spacer()
     }
