@@ -72,7 +72,23 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.delegate = self
     let host = NSHostingView(rootView: Root(m: model))
     host.sizingOptions = []
-    panel.contentView = host
+    // Keep the behind-window material outside the SwiftUI clipping/compositing layer.
+    let frost = NSVisualEffectView(frame: panel.contentLayoutRect)
+    frost.blendingMode = .behindWindow
+    frost.material = .sidebar
+    frost.state = .active
+    let cornerMask = NSImage(size: NSSize(width: 41, height: 41), flipped: false) { rect in
+      NSColor.white.setFill()
+      NSBezierPath(roundedRect: rect, xRadius: 20, yRadius: 20).fill()
+      return true
+    }
+    cornerMask.capInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+    cornerMask.resizingMode = .stretch
+    frost.maskImage = cornerMask
+    panel.contentView = frost
+    host.frame = frost.bounds
+    host.autoresizingMask = [.width, .height]
+    frost.addSubview(host)
     model.hide = { [weak self] in self?.hide() }
     model.quit = { [weak self] in self?.quit() }
     model.move = { [weak self] code in
@@ -197,16 +213,17 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     return false
   }
   // Exercise the same panel dispatch path as interactive use, in a throwaway suite.
+  private func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
+    let event = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: flags, timestamp: model.clock,
+      windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+      isARepeat: false, keyCode: code)!
+    panel.sendEvent(event)
+  }
+
   func exerciseKeyboard() {
     let m = model
-    func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
-      let e = NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: m.clock,
-        windowNumber: panel.windowNumber, context: nil, characters: "",
-        charactersIgnoringModifiers: "",
-        isARepeat: false, keyCode: code)!
-      panel.sendEvent(e)
-    }
+    m.begin(0)
     key(19, .command)
     key(36)
     for _ in 0..<2 {
@@ -258,6 +275,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
   func smoke(_ path: String) {
     let m = model
+    func finishLesson() {
+      let keys = m.profile.simulateOnishi ? Board.map : Board.standard
+      m.run.start = m.clock - 22
+      for item in Course.all[0].items {
+        for letter in item.answers[0] { key(keys.first { $0.value == letter }!.key) }
+      }
+      precondition(m.run.passed)
+    }
     let steps: [(String, () -> Void)] = [
       (
         "practice",
@@ -310,12 +335,28 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           self.configure()
           m.begin(0)
           self.panel.setContentSize(NSSize(width: 920, height: 620))
-          m.update("e")
-          m.run.start = m.clock - 22
-          for _ in 0..<100 where m.run.end == nil { m.update(m.run.next) }
+          m.profile.origin = nil
+          self.configure()
+          finishLesson()
+          self.key(15)
+          finishLesson()
+          precondition(m.canAdvance)
         }
       ),
-      ("records", { m.visit(.records) }),
+      ("result-simulated", {
+        m.profile.simulateOnishi = true
+        m.profile.theme = 1
+        self.configure()
+        self.key(15)
+        finishLesson()
+        precondition(m.canAdvance)
+      }),
+      ("records", {
+        self.key(45)
+        precondition(m.run.index == 1)
+        m.profile.simulateOnishi = false
+        m.visit(.records)
+      }),
       ("weak", { m.visit(.weak) }),
       ("minute-intro", { m.visit(.minute) }),
       (

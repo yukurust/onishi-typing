@@ -191,15 +191,12 @@ class Model: ObservableObject {
     let count: Int
     switch page {
     case .practice:
-      count = canAdvance ? 3 : 2
-      if activate {
-        if cursor == 0 {
-          begin(run.index)
-        } else if cursor == count - 1 {
-          visit(.records)
-        } else {
-          begin(run.index + 1)
-        }
+      count = canAdvance ? 2 : 1
+      let plainKey = e.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+      if (plainKey && code == kVK_ANSI_R) || (activate && cursor == 0) {
+        begin(run.index)
+      } else if canAdvance && ((plainKey && code == kVK_ANSI_N) || (activate && cursor == 1)) {
+        begin(run.index + 1)
       }
     case .courses:
       count = Course.all.count

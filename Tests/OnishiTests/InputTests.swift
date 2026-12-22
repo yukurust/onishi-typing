@@ -33,6 +33,40 @@ final class InputTests: XCTestCase {
       }
     }
   }
+  func testResultShortcutsInBothInputModes() {
+    for simulate in [false, true] {
+      m.profile.records = []
+      m.profile.simulateOnishi = simulate
+      m.begin(0)
+      let answer = simulate ? ",g" : "rn"
+      m.run = Run(index: 0, items: [Item(answer, answer)])
+      press(15)
+      press(45)
+      XCTAssertNotNil(m.run.end)
+      XCTAssertEqual(m.run.correct, 2)
+      XCTAssertFalse(m.canAdvance)
+      press(45)
+      press(48)
+      XCTAssertEqual(m.cursor, 0)
+      XCTAssertNotNil(m.run.end)
+      press(15, .shift)
+      XCTAssertNotNil(m.run.end)
+      press(15)
+      XCTAssertNil(m.run.end)
+      XCTAssertEqual(m.run.index, 0)
+      while m.run.end == nil { m.update(m.run.next) }
+      XCTAssertTrue(m.canAdvance)
+      press(45, .shift)
+      XCTAssertNotNil(m.run.end)
+      press(45)
+      XCTAssertEqual(m.run.index, 1)
+      XCTAssertNil(m.run.end)
+      press(23, .command)
+      XCTAssertEqual(m.page, .records)
+      XCTAssertEqual(Model(m.defaults).profile.records.count, 2)
+    }
+  }
+
   func testStar() {
     for (simulate, codes) in [
       (true, [41, 3, 37, 1]), (true, [41, 3, 37, 41, 1]), (false, [4, 31, 1, 34]),
