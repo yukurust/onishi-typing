@@ -42,7 +42,7 @@ class Model: ObservableObject {
     run = data.run(data.lesson)
   }
   static let settingNames = [
-    "呼び出しキー", "入力方式", "次のキーと担当指を表示", "ミスしたときに音を鳴らす",
+    "呼び出しキー", "大西配列をシミュレート", "次のキーと担当指を表示", "ミスしたときに音を鳴らす",
     "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す",
   ]
   @Published var searchRequest = 0
@@ -96,7 +96,7 @@ class Model: ObservableObject {
   func adjust(_ delta: Int) {
     switch cursor {
     case 0: profile.shortcut = (profile.shortcut + delta + shortcuts.count) % shortcuts.count
-    case 1: profile.mapped.toggle()
+    case 1: profile.simulateOnishi.toggle()
     case 2: profile.guides.toggle()
     case 3: profile.sound.toggle()
     case 4: profile.theme = (profile.theme + delta + 3) % 3
@@ -175,16 +175,7 @@ class Model: ObservableObject {
       return true
     }
     if page == .practice && run.end == nil {
-      guard var c = Board.key(code, shift: shift, mapped: profile.mapped) else { return true }
-      // H normally produces K. Keep that mapping unless an H spelling is pending.
-      if !profile.mapped && code == 4 {
-        let h: Character = shift ? "H" : "h"
-        if run.item.answers.contains(where: { $0.hasPrefix(run.prefix + String(h)) }),
-          !run.item.answers.contains(where: { $0.hasPrefix(run.prefix + String(c)) })
-        {
-          c = h
-        }
-      }
+      guard let c = Board.key(code, shift: shift, simulate: profile.simulateOnishi) else { return true }
       update(c)
       return true
     }

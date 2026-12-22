@@ -212,7 +212,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     for _ in 0..<2 {
       key(15, .command)
       for item in Course.all[0].items {
-        for c in item.answers[0] { key(Board.map.first { $0.value == c }!.key) }
+        for c in item.answers[0] { key(Board.standard.first { $0.value == c }!.key) }
       }
       precondition(m.run.passed)
     }
@@ -248,7 +248,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     key(22, .command)
     key(48)
     key(49)
-    precondition(m.profile.mapped)
+    precondition(m.profile.simulateOnishi)
     key(124, [.command, .option])
     precondition(m.profile.origin != nil)
     key(13, .command)
@@ -326,10 +326,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if i == 1 {
           let e = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: m.clock,
-            windowNumber: self.panel.windowNumber, context: nil, characters: "d",
-            charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2)!
+            windowNumber: self.panel.windowNumber, context: nil, characters: "a",
+            charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
           self.panel.sendEvent(e)
-          print("key after toggle", self.panel.isKeyWindow, "D ->", m.run.prefix)
+          print("key after toggle", self.panel.isKeyWindow, "A ->", m.run.prefix)
         }
         step.1()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {

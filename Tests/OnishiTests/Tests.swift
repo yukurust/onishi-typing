@@ -5,17 +5,17 @@ import XCTest
 final class Tests: XCTestCase {
   func testBoard() {
     XCTAssertEqual(Board.map.count, 43)
-    XCTAssertEqual(Board.key(2), "a")
-    XCTAssertEqual(Board.key(2, mapped: true), "d")
-    XCTAssertEqual(Board.key(38, shift: true), "T")
-    XCTAssertEqual(Board.key(5), "-")
-    XCTAssertEqual(Board.key(14), "u")
-    XCTAssertEqual(Board.key(44), "b")
-    XCTAssertEqual(Board.key(15), ",")
-    XCTAssertEqual(Board.key(17), ".")
-    XCTAssertEqual(Board.key(11), ";")
+    XCTAssertEqual(Board.key(2, simulate: true), "a")
+    XCTAssertEqual(Board.key(2, simulate: false), "d")
+    XCTAssertEqual(Board.key(38, shift: true, simulate: true), "T")
+    XCTAssertEqual(Board.key(5, simulate: true), "-")
+    XCTAssertEqual(Board.key(14, simulate: true), "u")
+    XCTAssertEqual(Board.key(44, simulate: true), "b")
+    XCTAssertEqual(Board.key(15, simulate: true), ",")
+    XCTAssertEqual(Board.key(17, simulate: true), ".")
+    XCTAssertEqual(Board.key(11, simulate: true), ";")
     XCTAssertEqual(Board.finger("a"), "左手 中指")
-    XCTAssertNil(Board.key(53))
+    XCTAssertNil(Board.key(53, simulate: true))
   }
   func testEveryAnswer() {
     XCTAssertEqual(Course.all.count, 14)
