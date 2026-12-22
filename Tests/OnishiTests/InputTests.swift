@@ -15,6 +15,24 @@ final class InputTests: XCTestCase {
           context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false,
           keyCode: code)!))
   }
+  func testGuideAndInputModeCombinations() {
+    for layout in GuideLayout.allCases {
+      for simulate in [false, true] {
+        m.guideLayout = layout
+        m.profile.simulateOnishi = simulate
+        let restored = Model(m.defaults)
+        XCTAssertEqual(restored.guideLayout, layout)
+        XCTAssertEqual(restored.profile.simulateOnishi, simulate)
+        m.run = m.profile.run(4)
+        XCTAssertEqual(m.run.next, "h")
+        XCTAssertEqual(Board.finger(m.run.next), "右手 小指")
+        XCTAssertEqual(Board.guide(m.run.next, simulate: simulate), simulate ? "QWERTY の ;" : "変更済み")
+        for code: UInt16 in simulate ? [41, 3, 37, 1] : [4, 31, 1, 34] { press(code) }
+        XCTAssertEqual(m.run.number, 1)
+        XCTAssertEqual(m.run.misses, 0)
+      }
+    }
+  }
   func testStar() {
     for (simulate, codes) in [
       (true, [41, 3, 37, 1]), (true, [41, 3, 37, 41, 1]), (false, [4, 31, 1, 34]),
