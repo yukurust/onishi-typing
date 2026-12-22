@@ -91,3 +91,7 @@ ONISHI_SHOTS="$out/screenshots" dist/OnishiTyping.app/Contents/MacOS/OnishiTypin
 [大西配列タイピング練習（非公式）](https://onishi-typing-training.pages.dev/) の配列、コース順、合格基準を参考にしました。練習課題は独自に用意し、通常コースは固定順です。ローマ字の別表記は各課題に登録したものに限ります。OS の入力ソースで配列を変更している場合も、判定にはアプリに届いたキーコードを使います。
 
 ビルドは実行した Mac のアーキテクチャ向けです。配布用 ZIP 内のアプリはアドホック署名で、Developer ID 署名と公証は行っていません。
+
+## ライセンス
+
+MIT License（[LICENSE](LICENSE)）
