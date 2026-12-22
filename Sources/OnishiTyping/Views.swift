@@ -1,8 +1,6 @@
 import SwiftUI
 
-let spectrum = LinearGradient(
-  colors: [.pink, .orange, .yellow, .mint, .cyan, .purple], startPoint: .topLeading,
-  endPoint: .bottomTrailing)
+private let practiceAccent = Color(red: 0.42, green: 0.70, blue: 0.68)
 struct Frost: NSViewRepresentable {
   func makeNSView(context: Context) -> NSVisualEffectView {
     let v = NSVisualEffectView()
@@ -16,14 +14,15 @@ struct Frost: NSViewRepresentable {
 extension View {
   func ring(_ on: Bool) -> some View {
     overlay(
-      RoundedRectangle(cornerRadius: 9).stroke(Color.accentColor, lineWidth: 2).padding(-3).opacity(
-        on ? 1 : 0
-      ).allowsHitTesting(false))
+      RoundedRectangle(cornerRadius: 9).stroke(.primary.opacity(0.55), lineWidth: 1.5).padding(-3)
+        .opacity(
+          on ? 1 : 0
+        ).allowsHitTesting(false))
   }
   func card(_ padding: CGFloat = 14) -> some View {
     self.padding(padding).background(
-      .white.opacity(0.105), in: RoundedRectangle(cornerRadius: 14)
-    ).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.15)))
+      .primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14)
+    ).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.11)))
   }
 }
 func visible(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "␣") }
@@ -59,8 +58,8 @@ struct DesktopPreview: View {
         backdrop: AnyView(
           background(54).overlay(
             (m.profile.theme == 1 ? Color.white : Color.black).opacity(0.38)
-          ).frame(width: 740, height: 590).clipped())
-      ).shadow(radius: 22, y: 10)
+          ).frame(width: 920, height: 620).clipped())
+      ).frame(width: 920, height: 620).shadow(radius: 22, y: 10)
     }.environment(\.colorScheme, m.profile.theme == 1 ? .light : .dark)
   }
 }
@@ -80,63 +79,102 @@ struct Root: View {
   var r: Run { m.run }
   var p: Profile { m.profile }
   var body: some View {
-    VStack(spacing: 10) {
-      HStack(spacing: 5) {
-        Image(systemName: "keyboard.fill").font(.title2).foregroundStyle(spectrum).padding(
-          .trailing, 8
-        ).overlay(DragHandle()).help("ドラッグして移動")
-        ForEach(Page.allCases, id: \.self) { page in
-          Button {
-            m.visit(page)
-          } label: {
-            Label(page.rawValue, systemImage: page.symbol).font(.system(size: 13, weight: .medium))
-              .padding(.horizontal, 10).frame(height: 32).background(
-                .primary.opacity(page == m.page ? 0.12 : 0), in: Capsule())
-          }
-        }
-        Spacer()
-        Button(action: m.hide) {
-          Image(systemName: "xmark").frame(width: 26, height: 26).background(
-            .primary.opacity(0.07), in: Circle())
-        }.help("パネルを隠す")
-      }.buttonStyle(.plain).padding(4).background(.white.opacity(0.09), in: Capsule())
-      HStack {
-        Text("⌘1〜6  画面切替    ⌥⌘矢印  移動    ⌘W  隠す    ⌘Q  終了")
-        Spacer()
-        Text(hint).bold()
-      }.font(.caption).foregroundStyle(.secondary)
-      Group {
-        switch m.page {
-        case .practice: if r.end != nil { result } else { practice }
-        case .courses: courses
-        case .settings: settings
-        case .records: records
-        case .weak, .minute: special
-        }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }.padding(18).frame(width: 740, height: 590)
-      .background(
-        (scheme == .dark ? Color(white: 0.075) : Color(white: 0.985)).opacity(
-          0.08 + (p.opacity - 0.35) * 0.62)
-      )
-      .background(backdrop ?? AnyView(Frost())).clipShape(RoundedRectangle(cornerRadius: 24))
-      .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.34)))
-      .overlay {
-        if m.confirming {
-          ZStack {
-            Color.black.opacity(0.3).clipShape(RoundedRectangle(cornerRadius: 24))
-            VStack(spacing: 20) {
-              Text("記録とコースの進捗をすべて消去しますか？").font(.headline)
-              HStack {
-                Button("キャンセル  Esc") { m.confirming = false }
-                Button("消去  ↵", role: .destructive) { m.erase() }.ring(true)
+    GeometryReader { geometry in
+      HStack(spacing: 0) {
+        sidebar
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+              HStack(alignment: .firstTextBaseline) {
+                Text(m.page.rawValue).font(.system(size: 24, weight: .bold))
+                Spacer()
+                Text(hint).font(.caption).foregroundStyle(.secondary)
               }
-            }.padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+              switch m.page {
+              case .practice: if r.end != nil { result } else { practice }
+              case .courses: courses
+              case .settings: settings
+              case .records: records
+              case .weak, .minute: special
+              }
+            }
+            .padding(.horizontal, 32).padding(.vertical, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(OverlayScroller())
           }
+          .id(m.page)
+          .onChange(of: m.cursor) {
+            if m.page == .settings && !searching {
+              proxy.scrollTo("setting-\(m.cursor)", anchor: .center)
+            } else if m.page == .courses || m.page == .records {
+              proxy.scrollTo(m.cursor)
+            }
+          }
+        }
+        .background(
+          (scheme == .dark ? Color(white: 0.09) : Color(white: 0.91))
+            .opacity(0.7 + p.opacity * 0.3)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+          RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.045)).allowsHitTesting(
+            false)
+        )
+        .padding([.vertical, .trailing], 8)
+      }
+      .frame(width: geometry.size.width / p.size, height: geometry.size.height / p.size)
+      .scaleEffect(p.size, anchor: .topLeading)
+    }
+    .background((scheme == .dark ? Color.black : Color.white).opacity(p.opacity * 0.5))
+    .tint(scheme == .dark ? Color(white: 0.66) : Color(white: 0.38))
+    .background(backdrop ?? AnyView(Frost()))
+    .clipShape(RoundedRectangle(cornerRadius: 20))
+    .overlay(
+      RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(
+        false)
+    )
+    .overlay {
+      if m.confirming {
+        ZStack {
+          Color.black.opacity(0.3).clipShape(RoundedRectangle(cornerRadius: 24))
+          VStack(spacing: 20) {
+            Text("記録とコースの進捗をすべて消去しますか？").font(.headline)
+            HStack {
+              Button("キャンセル  Esc") { m.confirming = false }
+              Button("消去  ↵", role: .destructive) { m.erase() }.ring(true)
+            }
+          }.padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         }
       }
-      .tint(scheme == .dark ? .white : .black)
-      .scaleEffect(p.size).frame(width: 740 * p.size, height: 590 * p.size)
+    }
+  }
+  var sidebar: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Label("OnishiTyping", systemImage: "keyboard").font(.headline)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 20)
+        .overlay(DragHandle()).help("ドラッグして移動")
+      ForEach(Page.allCases, id: \.self) { page in
+        Button {
+          m.visit(page)
+        } label: {
+          HStack(spacing: 8) {
+            Image(systemName: page.symbol).frame(width: 20)
+            Text(page.rawValue)
+            Spacer()
+          }.padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+          .primary.opacity(page == m.page ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 7)
+        )
+        .accessibilityAddTraits(page == m.page ? .isSelected : [])
+      }
+      Spacer()
+      Text("⌘1〜6  画面切替\n⌥⌘矢印  移動\n⌘Q  終了")
+        .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
+      Divider().padding(.vertical, 5)
+      Button(action: m.hide) { Label("隠す   ⌘W", systemImage: "eye.slash") }.buttonStyle(.plain)
+    }.padding(.horizontal, 12).padding(.vertical, 18).frame(width: 150)
   }
   var practice: some View {
     VStack(spacing: 12) {
@@ -159,7 +197,7 @@ struct Root: View {
       }
       GeometryReader { g in
         Capsule().fill(.primary.opacity(0.10)).overlay(alignment: .leading) {
-          Capsule().fill(spectrum).frame(
+          Capsule().fill(practiceAccent).frame(
             width: g.size.width
               * (r.timed
                 ? r.elapsed(m.now) / 60
@@ -184,7 +222,12 @@ struct Root: View {
           Button("Esc で再開") { m.run.pause(m.clock) }
         }
       }.frame(maxWidth: .infinity).frame(height: 96).card(10)
-      Keyboard(next: p.guides && r.paused == nil ? r.next : nil)
+      GeometryReader { geometry in
+        let scale = min(1, geometry.size.width / 690)
+        Keyboard(next: p.guides && r.paused == nil ? r.next : nil)
+          .frame(width: 690).scaleEffect(scale, anchor: .top)
+          .frame(width: geometry.size.width)
+      }.frame(height: 185)
       metrics
       HStack {
         Text(r.start == nil ? "最初の打鍵で開始   ·   Esc で停止" : "Esc で一時停止・再開")
@@ -216,7 +259,7 @@ struct Root: View {
       Spacer()
       Image(systemName: r.passed ? "checkmark.circle" : "arrow.clockwise.circle").font(
         .system(size: 52)
-      ).foregroundStyle(spectrum)
+      ).foregroundStyle(practiceAccent)
       Text(r.name + "   ·   " + (r.index < 0 ? "終了" : r.passed ? "合格" : "もう一歩")).font(
         .largeTitle.bold())
       metrics
@@ -240,7 +283,6 @@ struct Root: View {
   var courses: some View {
     VStack(spacing: 10) {
       HStack {
-        Text("練習コース").font(.title2.bold())
         Spacer()
         Text("直前のコースに2回合格すると選べます").foregroundStyle(.secondary)
       }
@@ -261,7 +303,7 @@ struct Root: View {
               if p.open(i) { Text("\(p.clears(i)) 回") } else { Image(systemName: "lock") }
             }.frame(height: 37).card(9)
           }.buttonStyle(.plain).allowsHitTesting(p.open(i)).opacity(p.open(i) ? 1 : 0.64)
-            .ring(m.cursor == i)
+            .ring(m.cursor == i).id(i)
         }
       }
     }
@@ -270,85 +312,140 @@ struct Root: View {
     let weak = m.page == .weak
     return VStack(spacing: 22) {
       Spacer()
-      Image(systemName: m.page.symbol).font(.system(size: 48)).foregroundStyle(spectrum)
-      Text(m.page.rawValue).font(.largeTitle.bold())
+      Image(systemName: m.page.symbol).font(.system(size: 48)).foregroundStyle(practiceAccent)
+
       Text(
         weak
           ? p.weak.isEmpty ? "ミスの記録がないため、母音から練習します。" : "間違えた回数が多いキーを、単独で打ってから単語で練習します。"
           : "最初の打鍵から60秒間、全コースの課題をランダムに出題します。")
-      if weak {
+      if weak && !p.weak.isEmpty {
         HStack {
           ForEach(p.weak.keys.sorted { p.weak[$0]! > p.weak[$1]! }.prefix(5).map { $0 }, id: \.self)
           { k in metric("ミス \(p.weak[k]!) 回", visible(k)) }
         }.card()
-      } else {
+      } else if !weak {
         Text("自己ベスト   \(p.records.filter{$0.index == -2}.map(\.speed).max() ?? 0) 打 / 分").card()
       }
       Button("練習を始める") { m.begin(weak ? -1 : -2) }.controlSize(.large).ring(true)
       Spacer()
-    }
+    }.frame(maxWidth: .infinity)
   }
   var records: some View {
     VStack {
       HStack {
-        Text("練習記録   \(p.records.count) 件").font(.title2.bold())
+        Text("\(p.records.count) 件").foregroundStyle(.secondary)
         Spacer()
         Button("記録を消去") { m.confirming = true }.disabled(p.records.isEmpty)
       }
       if p.records.isEmpty { ContentUnavailableView("まだ記録がありません", systemImage: "chart.bar") }
-      ScrollViewReader { proxy in
-        ScrollView {
-          LazyVStack {
-            ForEach(Array(p.records.enumerated()), id: \.element.id) { i, a in
-              HStack {
-                VStack(alignment: .leading) {
-                  Text(a.name).bold()
-                  Text(a.date.formatted()).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(
-                  "\(a.speed) 打/分    \(a.accuracy,specifier:"%.1f")%    ミス \(a.misses) 回    \(a.seconds,specifier:"%.1f") 秒    \(a.index<0 ? "終了":a.passed ? "合格":"再挑戦")"
-                ).monospacedDigit()
-              }.card().ring(i == m.cursor).padding(4).id(i)
+      LazyVStack {
+        ForEach(Array(p.records.enumerated()), id: \.element.id) { i, a in
+          HStack {
+            VStack(alignment: .leading) {
+              Text(a.name).bold()
+              Text(a.date.formatted()).font(.caption).foregroundStyle(.secondary)
             }
-          }
-        }.onChange(of: m.cursor) { proxy.scrollTo(m.cursor) }
+            Spacer()
+            Text(
+              "\(a.speed) 打/分    \(a.accuracy,specifier:"%.1f")%    ミス \(a.misses) 回    \(a.seconds,specifier:"%.1f") 秒    \(a.index<0 ? "終了":a.passed ? "合格":"再挑戦")"
+            ).monospacedDigit()
+          }.card().ring(i == m.cursor).padding(4).id(i)
+        }
       }
     }
   }
+  @FocusState private var searching: Bool
   var settings: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text("入力と表示").font(.title2.bold())
-      VStack(alignment: .leading, spacing: 12) {
-        Picker("呼び出しキー", selection: $m.profile.shortcut) {
-          ForEach(shortcuts.indices, id: \.self) { Text(shortcuts[$0]).tag($0) }
-        }.onChange(of: p.shortcut) { m.configure() }.ring(m.cursor == 0)
-        if !m.error.isEmpty { Text(m.error).foregroundStyle(.red) }
-        Picker("入力方式", selection: $m.profile.mapped) {
-          Text("物理位置（標準）").tag(false)
-          Text("大西配列に変更済み").tag(true)
-        }.pickerStyle(.segmented).ring(m.cursor == 1)
-        Text(p.mapped ? "キーボード側で大西配列のキーコードを送る場合に選びます。" : "QWERTY の D を押すと、大西配列の A として判定します。")
-          .foregroundStyle(.secondary)
-        Toggle("次のキーと担当指を表示", isOn: $m.profile.guides).ring(m.cursor == 2)
-        Toggle("ミスしたときに音を鳴らす", isOn: $m.profile.sound).ring(m.cursor == 3)
-      }.card()
-      VStack(spacing: 14) {
-        Picker("外観", selection: $m.profile.theme) {
-          Text("自動").tag(0)
-          Text("ライト").tag(1)
-          Text("ダーク").tag(2)
-        }.pickerStyle(.segmented).onChange(of: p.theme) { m.configure() }.ring(m.cursor == 4)
-        Slider(value: $m.profile.opacity, in: 0.35...0.98) { Text("背景の濃さ") }.ring(m.cursor == 5)
-        Slider(value: $m.profile.size, in: 0.8...1.25, step: 0.05) { Text("表示サイズ") }.onChange(
-          of: p.size
-        ) { m.configure() }.ring(m.cursor == 6)
-        Button("画面中央に戻す") {
-          m.profile.origin = nil
-          m.configure()
-        }.ring(m.cursor == 7)
-      }.card()
+    VStack(alignment: .leading, spacing: 20) {
+      HStack(spacing: 7) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+        TextField("設定を検索", text: $m.query).textFieldStyle(.plain).focused($searching)
+          .accessibilityLabel("設定を検索")
+        if !m.query.isEmpty {
+          Button {
+            m.query = ""
+          } label: {
+            Image(systemName: "xmark.circle.fill")
+          }
+          .buttonStyle(.plain).accessibilityLabel("検索をクリア")
+        } else {
+          Button("⌘F") { searching = true }.buttonStyle(.plain).foregroundStyle(.secondary)
+            .accessibilityLabel("設定を検索")
+        }
+      }.padding(.horizontal, 10).frame(maxWidth: 320).frame(height: 32)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+
+      ForEach(0..<2) { section in
+        let rows = m.matchingSettings.filter { $0 / 4 == section }
+        if !rows.isEmpty {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(section == 0 ? "入力" : "表示").font(.headline)
+            VStack(spacing: 0) {
+              ForEach(rows, id: \.self) { i in
+                if i != rows.first { Divider() }
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack {
+                    Text(Model.settingNames[i])
+                    Spacer(minLength: 12)
+                    settingControl(i).labelsHidden().accessibilityLabel(Model.settingNames[i])
+                  }
+                  if i == 0 && !m.error.isEmpty { Text(m.error).foregroundStyle(.red) }
+                  if i == 1 {
+                    Text(
+                      p.mapped
+                        ? "キーボード側で大西配列のキーコードを送る場合に選びます。" : "QWERTY の D を押すと、大西配列の A として判定します。"
+                    )
+                    .font(.callout).foregroundStyle(.secondary)
+                  }
+                }.padding(.horizontal, 14).padding(.vertical, 10)
+                  .background(.primary.opacity(i == m.cursor && !searching ? 0.07 : 0))
+                  .overlay(alignment: .leading) {
+                    if i == m.cursor && !searching {
+                      Capsule().fill(.secondary).frame(width: 2, height: 14).padding(.leading, 5)
+                    }
+                  }
+                  .accessibilityAddTraits(i == m.cursor ? .isSelected : []).id("setting-\(i)")
+              }
+            }.card(0).clipShape(RoundedRectangle(cornerRadius: 14))
+          }
+        }
+      }
+      if m.matchingSettings.isEmpty { Text("一致する設定がありません").foregroundStyle(.secondary) }
     }.toggleStyle(.switch)
+      .onChange(of: m.searchRequest) { searching = true }
+  }
+
+  @ViewBuilder func settingControl(_ i: Int) -> some View {
+    switch i {
+    case 0:
+      Picker("呼び出しキー", selection: $m.profile.shortcut) {
+        ForEach(shortcuts.indices, id: \.self) { Text(shortcuts[$0]).tag($0) }
+      }.fixedSize().onChange(of: p.shortcut) { m.configure() }
+    case 1:
+      Picker("入力方式", selection: $m.profile.mapped) {
+        Text("物理位置（標準）").tag(false)
+        Text("大西配列に変更済み").tag(true)
+      }.pickerStyle(.segmented).frame(maxWidth: 242)
+    case 2: Toggle(Model.settingNames[i], isOn: $m.profile.guides)
+    case 3: Toggle(Model.settingNames[i], isOn: $m.profile.sound)
+    case 4:
+      Picker("外観", selection: $m.profile.theme) {
+        Text("自動").tag(0)
+        Text("ライト").tag(1)
+        Text("ダーク").tag(2)
+      }.pickerStyle(.segmented).frame(maxWidth: 220).onChange(of: p.theme) { m.configure() }
+    case 5: Slider(value: $m.profile.opacity, in: 0.35...0.98).frame(maxWidth: 210)
+    case 6:
+      Slider(value: $m.profile.size, in: 0.8...1.25, step: 0.05)
+        .frame(maxWidth: 210).onChange(of: p.size) { m.configure() }
+    default:
+      Button {
+        m.profile.origin = nil
+        m.configure()
+      } label: {
+        Image(systemName: "rectangle.center.inset.filled")
+      }
+    }
   }
 }
 struct Keyboard: View {
@@ -378,11 +475,30 @@ struct Keyboard: View {
       .background {
         if on { RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.68, green: 0.93, blue: 0.9)) }
       }
-      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.15)))
+      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.11)))
       .overlay(alignment: .bottom) {
         if ["O", "T"].contains(label) {
           Capsule().fill(.secondary).frame(width: 14, height: 2).padding(.bottom, 3)
         }
       }
   }
+}
+
+// Scope the scroller preference to the panel containing this document.
+private struct OverlayScroller: NSViewRepresentable {
+  final class Marker: NSView {
+    private var observation: NSKeyValueObservation?
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      observation = nil
+      guard window != nil, let scroll = enclosingScrollView else { return }
+      scroll.autohidesScrollers = true
+      // AppKit can switch back to a legacy gutter when the input device changes.
+      observation = scroll.observe(\.scrollerStyle, options: [.initial, .new]) { scroll, _ in
+        if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
+      }
+    }
+  }
+  func makeNSView(context: Context) -> Marker { Marker() }
+  func updateNSView(_ view: Marker, context: Context) {}
 }

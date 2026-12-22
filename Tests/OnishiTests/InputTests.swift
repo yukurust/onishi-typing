@@ -53,6 +53,25 @@ final class InputTests: XCTestCase {
       }
     }
   }
+  func testFilteredSettingsNavigation() {
+    press(22, .command)
+    m.query = "キー"
+    XCTAssertEqual(m.matchingSettings, [0, 2])
+    press(48, .shift)
+    XCTAssertEqual(m.cursor, 2)
+    press(124)
+    XCTAssertFalse(m.profile.guides)
+    m.query = "一致なし"
+    press(124)
+    XCTAssertEqual(m.profile.shortcut, 0)
+    m.query = "外観"
+    XCTAssertEqual(m.cursor, 4)
+    press(124)
+    XCTAssertEqual(m.profile.theme, 1)
+    press(53)
+    XCTAssertTrue(m.query.isEmpty)
+  }
+
   func testNavigation() {
     press(19, .command)
     press(125)
