@@ -5,14 +5,41 @@ import SwiftUI
 final class Panel: NSPanel {
   override var canBecomeKey: Bool { true }
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if handleEditingShortcut(event) { return true }
     if event.type == .keyDown, event.modifierFlags.contains(.command), model?.handle(event) == true
     {
       return true
     }
     return super.performKeyEquivalent(with: event)
   }
+  // The accessory panel has no Edit menu to dispatch field-editor shortcuts.
+  private func handleEditingShortcut(_ event: NSEvent) -> Bool {
+    guard event.type == .keyDown, model?.page == .settings,
+      event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+      let editor = firstResponder as? NSTextView, editor.isFieldEditor
+    else { return false }
+    switch event.charactersIgnoringModifiers?.lowercased() {
+    case "a": editor.selectAll(nil)
+    case "x": editor.cut(nil)
+    case "c": editor.copy(nil)
+    case "v": editor.paste(nil)
+    default: return false
+    }
+    return true
+  }
   weak var model: Model?
   override func sendEvent(_ event: NSEvent) {
+    if handleEditingShortcut(event) { return }
+    if event.type == .keyDown, let editor = firstResponder as? NSTextView, editor.isFieldEditor,
+      model?.page == .settings, event.modifierFlags.intersection([.command, .control]).isEmpty
+    {
+      if !editor.hasMarkedText(), [36, 48, 53, 76].contains(event.keyCode) {
+        makeFirstResponder(nil)
+        return
+      }
+      super.sendEvent(event)
+      return
+    }
     if event.type == .keyDown, let model {
       if model.handle(event) { return }
     }
@@ -21,8 +48,8 @@ final class Panel: NSPanel {
 }
 final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let panel = Panel(
-    contentRect: NSRect(x: 0, y: 0, width: 740, height: 590),
-    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+    styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   var hot: EventHotKeyRef?
   var lastShortcut: Int?
@@ -43,7 +70,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     panel.hasShadow = true
     panel.isReleasedWhenClosed = false
     panel.delegate = self
-    panel.contentView = NSHostingView(rootView: Root(m: model))
+    let host = NSHostingView(rootView: Root(m: model))
+    host.sizingOptions = []
+    panel.contentView = host
     model.hide = { [weak self] in self?.hide() }
     model.quit = { [weak self] in self?.quit() }
     model.move = { [weak self] code in
@@ -87,16 +116,24 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     route(pending ?? "show")
     if let shots { smoke(shots) }
   }
+  var previousScale: CGFloat?
   func configure() {
     let p = model.profile
     panel.appearance = p.theme == 0 ? nil : NSAppearance(named: p.theme == 1 ? .aqua : .darkAqua)
-    let size = NSSize(width: 740 * p.size, height: 590 * p.size)
+    let base = previousScale ?? 1
+    var size = NSSize(
+      width: panel.frame.width * p.size / base, height: panel.frame.height * p.size / base)
+    previousScale = p.size
+    panel.minSize = NSSize(width: 680 * p.size, height: 400 * p.size)
     var frame = NSRect(
       origin: p.origin.map { NSPointFromString($0) } ?? panel.frame.origin, size: size)
     let screen =
       NSScreen.screens.first { $0.visibleFrame.contains(NSPoint(x: frame.midX, y: frame.midY)) }
       ?? NSScreen.main!
     let bounds = screen.visibleFrame
+    size.width = min(size.width, bounds.width)
+    size.height = min(size.height, bounds.height)
+    frame.size = size
     if p.origin == nil {
       frame.origin = NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2)
     }
@@ -233,8 +270,19 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ("courses", { m.visit(.courses) }),
       ("settings", { m.visit(.settings) }),
       (
+        "settings-light",
+        {
+          m.profile.theme = 1
+          self.configure()
+        }
+      ),
+      ("compact", { self.panel.setContentSize(NSSize(width: 680, height: 400)) }),
+      ("scrolled", { m.cursor = 7 }),
+      ("search", { m.query = "キー" }),
+      (
         "light",
         {
+          self.panel.setContentSize(NSSize(width: 920, height: 620))
           m.profile.theme = 1
           self.configure()
           m.begin(0)
@@ -254,6 +302,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       ),
       ("records", { m.visit(.records) }),
       ("weak", { m.visit(.weak) }),
+      ("minute-intro", { m.visit(.minute) }),
       (
         "minute",
         {
@@ -262,8 +311,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
       ),
     ]
-    for (i, step) in steps.enumerated() {
-      DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.8 + 0.3) {
+    func capture(_ i: Int) {
+      let step = steps[i]
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
         if i == 0 {
           print(
             "active", NSApp.isActive, "canKey", self.panel.canBecomeKey, "keyWindow",
@@ -308,10 +358,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
               self.quit()
             }
             self.exerciseKeyboard()
+          } else {
+            capture(i + 1)
           }
         }
       }
     }
+    capture(0)
   }
 }
 let app = NSApplication.shared

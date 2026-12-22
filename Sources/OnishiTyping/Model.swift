@@ -41,6 +41,22 @@ class Model: ObservableObject {
     profile = data
     run = data.run(data.lesson)
   }
+  static let settingNames = [
+    "呼び出しキー", "入力方式", "次のキーと担当指を表示", "ミスしたときに音を鳴らす",
+    "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す",
+  ]
+  @Published var searchRequest = 0
+  @Published var query = "" {
+    didSet {
+      if !matchingSettings.contains(cursor) { cursor = matchingSettings.first ?? 0 }
+    }
+  }
+  var matchingSettings: [Int] {
+    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return Self.settingNames.indices.filter {
+      term.isEmpty || Self.settingNames[$0].localizedStandardContains(term)
+    }
+  }
   @Published var cursor = 0
   @Published var confirming = false
   var move: (UInt16) -> Void = { _ in }
@@ -60,6 +76,7 @@ class Model: ObservableObject {
       run.pause(clock)
     }
     confirming = false
+    query = ""
     cursor = p == .courses ? profile.lesson : 0
     page = p
   }
@@ -118,6 +135,10 @@ class Model: ObservableObject {
       return true
     }
     if mods == .command {
+      if code == 3 && page == .settings {
+        searchRequest += 1
+        return true
+      }
       if let i = Board.codes[0].prefix(6).firstIndex(of: code) {
         visit(Page.allCases[i])
         return true
@@ -193,7 +214,13 @@ class Model: ObservableObject {
       count = profile.records.count
       if count > 0 && code == 51 { confirming = true }
     case .settings:
-      count = 8
+      let matches = matchingSettings
+      guard let position = matches.firstIndex(of: cursor) else { return true }
+      if code == 48 || code == 125 || code == 126 {
+        cursor = matches[(position + matches.count + delta) % matches.count]
+        return true
+      }
+      count = matches.count
       if horizontal || activate {
         adjust(delta)
         return true
