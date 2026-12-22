@@ -10,13 +10,14 @@ enum Board {
   static let standard = Dictionary(
     uniqueKeysWithValues: zip(
       codes.flatMap { $0 } + [27], "1234567890qwertyuiopasdfghjkl;zxcvbnm,./ ⌫↵-"))
-  static func key(_ code: UInt16, shift: Bool = false, mapped: Bool = false) -> Character? {
-    guard let c = (mapped ? standard : map)[code] else { return nil }
+  static func key(_ code: UInt16, shift: Bool = false, simulate: Bool) -> Character? {
+    guard let c = (simulate ? map : standard)[code] else { return nil }
     return shift ? Character(c.uppercased()) : c
   }
-  static func guide(_ key: Character, mapped: Bool) -> String {
+  static func guide(_ key: Character, simulate: Bool) -> String {
     let c = Character(key.lowercased())
-    guard !mapped, let code = map.first(where: { $0.value == c })?.key,
+    guard simulate else { return "変更済み" }
+    guard let code = map.first(where: { $0.value == c })?.key,
       let physical = standard[code]
     else { return "" }
     return "QWERTY の " + visibleKey(physical)
@@ -178,8 +179,14 @@ struct Record: Codable, Identifiable {
 }
 struct Profile: Codable {
   var records = [Record]()
-  var lesson = 0, sound = false, mapped = false, guides = true, opacity = 0.84, size = 1.0,
+  var lesson = 0, sound = false, guides = true, opacity = 0.84, size = 1.0,
     theme = 0, shortcut = 0
+  // Keep the saved key and its original polarity for existing profiles.
+  private var mapped: Bool?
+  var simulateOnishi: Bool {
+    get { mapped == false }
+    set { mapped = !newValue }
+  }
   var origin: String?
   func clears(_ i: Int) -> Int { records.filter { $0.index == i && $0.passed }.count }
   func open(_ i: Int) -> Bool { i == 0 || clears(i - 1) >= 2 }
