@@ -1,5 +1,5 @@
-import ServiceManagement
 import Carbon
+import ServiceManagement
 import SwiftUI
 
 let shortcuts = ["⌃⌥⌘T", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "⌃⌥⌘O", "⌃⌥⌘Space"]

@@ -83,12 +83,20 @@ final class LoginItemTests: XCTestCase {
     }
   }
 
-  func testMissingServiceDoesNotRegister() {
+  func testMissingRecordAllowsExplicitRegistration() {
     status = .notFound
     model.visit(.settings)
-    XCTAssertNotNil(model.loginNotice)
-    model.setLoginEnabled(true)
+    XCTAssertFalse(model.loginEnabled)
+    XCTAssertNil(model.loginNotice)
     XCTAssertTrue(requests.isEmpty)
-    XCTAssertTrue(opened)
+    fail = true
+    model.setLoginEnabled(true)
+    XCTAssertNotNil(model.loginNotice)
+    XCTAssertFalse(model.loginEnabled)
+    fail = false
+    model.setLoginEnabled(true)
+    XCTAssertTrue(model.loginEnabled)
+    XCTAssertNil(model.loginNotice)
+    XCTAssertEqual(requests, [true, true])
   }
 }
