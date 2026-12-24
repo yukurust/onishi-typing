@@ -1,4 +1,5 @@
 import Carbon
+import ServiceManagement
 import SwiftUI
 
 let shortcuts = ["⌃⌥⌘T", "F13", "F14", "F15", "F16", "F17", "F18", "F19", "⌃⌥⌘O", "⌃⌥⌘Space"]
@@ -36,7 +37,12 @@ class Model: ObservableObject {
   var configure: () -> Void = {}
   var hide: () -> Void = {}
   var clock: Double { ProcessInfo.processInfo.systemUptime }
-  init(_ defaults: UserDefaults) {
+  let loginItem: LoginItem
+  @Published var loginStatus: SMAppService.Status = .notRegistered
+  @Published var loginFailed = false
+
+  init(_ defaults: UserDefaults, loginItem: LoginItem = .readOnly) {
+    self.loginItem = loginItem
     self.defaults = defaults
     let data =
       defaults.data(forKey: "profile").flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
@@ -47,7 +53,7 @@ class Model: ObservableObject {
   }
   static let settingNames = [
     "呼び出しキー", "大西配列をシミュレート", "次のキーと担当指を表示", "ミスしたときに音を鳴らす",
-    "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す", GuideLayout.settingName,
+    "外観", "背景の濃さ", "表示サイズ", "画面中央に戻す", GuideLayout.settingName, "ログイン時に起動",
   ]
   @Published var searchRequest = 0
   @Published var query = "" {
@@ -59,6 +65,7 @@ class Model: ObservableObject {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     return Self.settingNames.indices.filter {
       term.isEmpty || Self.settingNames[$0].localizedStandardContains(term)
+        || ($0 == LoginItem.index && LoginItem.detail.localizedStandardContains(term))
         || ($0 == GuideLayout.settingIndex && GuideLayout.searchTerms.localizedStandardContains(term))
     }
   }
@@ -83,6 +90,7 @@ class Model: ObservableObject {
     confirming = false
     query = ""
     cursor = p == .courses ? profile.lesson : 0
+    if p == .settings { refreshLoginItem() }
     page = p
   }
   func update(_ key: Character? = nil) {
@@ -104,6 +112,7 @@ class Model: ObservableObject {
     case 1: profile.simulateOnishi.toggle()
     case 2: profile.guides.toggle()
     case 3: profile.sound.toggle()
+    case LoginItem.index: setLoginEnabled(!loginEnabled)
     case 4: profile.theme = (profile.theme + delta + 3) % 3
     case 5: profile.opacity = min(0.98, max(0.35, profile.opacity + Double(delta) * 0.05))
     case 6: profile.size = min(1.25, max(0.8, profile.size + Double(delta) * 0.05))
@@ -216,7 +225,11 @@ class Model: ObservableObject {
       }
       count = matches.count
       if horizontal || activate {
-        adjust(delta)
+        if cursor == LoginItem.index && horizontal {
+          if !e.isARepeat { setLoginEnabled(delta > 0) }
+        } else {
+          adjust(delta)
+        }
         return true
       }
     }

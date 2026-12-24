@@ -57,7 +57,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var ready = false
   let shots = ProcessInfo.processInfo.environment["ONISHI_SHOTS"]
   lazy var suite = "com.yukurust.onishityping.test." + UUID().uuidString
-  lazy var model = Model(shots == nil ? .standard : UserDefaults(suiteName: suite)!)
+  lazy var model = Model(
+    shots == nil ? .standard : UserDefaults(suiteName: suite)!,
+    loginItem: shots == nil ? .system : .readOnly)
   func applicationDidFinishLaunching(_ notification: Notification) {
     panel.becomesKeyOnlyIfNeeded = false
     panel.isFloatingPanel = true
@@ -172,6 +174,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   }
   func windowDidMove(_ notification: Notification) {
     if ready { model.profile.origin = NSStringFromPoint(panel.frame.origin) }
+  }
+  // This nonactivating panel can regain focus without activating the app.
+  func windowDidBecomeKey(_ notification: Notification) {
+    if model.page == .settings { model.refreshLoginItem() }
   }
   func windowDidResignKey(_ notification: Notification) { pause() }
   func pause() {
@@ -311,6 +317,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
           self.configure()
         }
       ),
+      ("login", {
+        m.cursor = LoginItem.index
+        print("SMAppService.mainApp.status", m.loginStatus.rawValue)
+      }),
       ("compact", { self.panel.setContentSize(NSSize(width: 680, height: 400)) }),
       ("scrolled", { m.cursor = 7 }),
       ("search", { m.query = "キー" }),
