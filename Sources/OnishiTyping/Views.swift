@@ -365,11 +365,13 @@ struct Root: View {
       }.padding(.horizontal, 10).frame(maxWidth: 320).frame(height: 32)
         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
 
-      ForEach(0..<2) { section in
-        let rows = m.matchingSettings.filter { ($0 < 4 ? 0 : 1) == section }
+      ForEach(0..<3) { section in
+        let rows = m.matchingSettings.filter {
+          ($0 == LoginItem.index ? 2 : $0 < 4 ? 0 : 1) == section
+        }
         if !rows.isEmpty {
           VStack(alignment: .leading, spacing: 8) {
-            Text(section == 0 ? "入力" : "表示").font(.headline)
+            Text(["入力", "表示", "起動"][section]).font(.headline)
             VStack(spacing: 0) {
               ForEach(rows, id: \.self) { i in
                 if i != rows.first { Divider() }
@@ -378,6 +380,13 @@ struct Root: View {
                     Text(Model.settingNames[i])
                     Spacer(minLength: 12)
                     settingControl(i).labelsHidden().accessibilityLabel(Model.settingNames[i])
+                  }
+                  if i == LoginItem.index {
+                    Text(LoginItem.detail).font(.callout).foregroundStyle(.secondary)
+                    if let notice = m.loginNotice {
+                      Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+                      Button("システム設定を開く", action: m.loginItem.openSettings)
+                    }
                   }
                   if i == 0 && !m.error.isEmpty { Text(m.error).foregroundStyle(.red) }
                   if i == 1 {
@@ -412,6 +421,8 @@ struct Root: View {
       Picker("呼び出しキー", selection: $m.profile.shortcut) {
         ForEach(shortcuts.indices, id: \.self) { Text(shortcuts[$0]).tag($0) }
       }.fixedSize().onChange(of: p.shortcut) { m.configure() }
+    case LoginItem.index:
+      Toggle(Model.settingNames[i], isOn: Binding(get: { m.loginEnabled }, set: m.setLoginEnabled))
     case 1: Toggle(Model.settingNames[i], isOn: $m.profile.simulateOnishi)
     case 2: Toggle(Model.settingNames[i], isOn: $m.profile.guides)
     case 3: Toggle(Model.settingNames[i], isOn: $m.profile.sound)
